@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WinAudioSwitcher.Core/WinAudioSwitcher.Core.csproj" />
+    <Project Path="src/WinAudioSwitcher/WinAudioSwitcher.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WinAudioSwitcher.Core.Tests/WinAudioSwitcher.Core.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "startWithWindows": false,
+  "showSuccessNotifications": true,
+  "bindings": [
+    {
+      "name": "桌面音箱",
+      "hotkey": "Ctrl+F2",
+      "primaryDevice": {
+        "id": "{0.0.0.00000000}.{请替换为设备ID}",
+        "name": "Speakers (请替换为实际设备名称)"
+      },
+      "backupDevice": {
+        "id": "{0.0.0.00000000}.{请替换为备用设备ID}",
+        "name": "Headphones (请替换为实际设备名称)"
+      }
+    }
+  ]
+}
