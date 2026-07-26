@@ -25,7 +25,7 @@ internal sealed class AppLogger
     {
         var details = exception is null
             ? message
-            : $"{message} {exception.GetType().Name}: {exception.Message}";
+            : $"{message}{Environment.NewLine}{exception}";
 
         Write("ERR", details);
     }
