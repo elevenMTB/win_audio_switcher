@@ -8,7 +8,7 @@ namespace ElevenMTB.WinAudioSwitcher.Infrastructure.Hotkeys;
 internal sealed class GlobalHotkeyService : NativeWindow, IDisposable
 {
     private const int HotkeyMessage = 0x0312;
-    private readonly Dictionary<int, HotkeyBinding> bindings = [];
+    private readonly Dictionary<int, HotkeyRegistration> bindings = [];
     private bool disposed;
 
     public GlobalHotkeyService()
@@ -19,18 +19,28 @@ internal sealed class GlobalHotkeyService : NativeWindow, IDisposable
         });
     }
 
-    public event EventHandler<HotkeyBinding>? HotkeyPressed;
+    public event EventHandler<HotkeyRegistration>? HotkeyPressed;
 
     public IReadOnlyList<string> ReplaceBindings(
-        IReadOnlyList<HotkeyBinding> newBindings)
+        AppConfiguration configuration)
     {
         UnregisterAll();
         var errors = new List<string>();
         var id = 1;
+        var registrations = configuration.Bindings
+            .Select(binding => new HotkeyRegistration(
+                binding.Name,
+                binding.Hotkey,
+                DeviceBinding: binding))
+            .Concat(configuration.ProcessBindings.Select(binding =>
+                new HotkeyRegistration(
+                    binding.Name,
+                    binding.Hotkey,
+                    ProcessBinding: binding)));
 
-        foreach (var binding in newBindings)
+        foreach (var registration in registrations)
         {
-            var gesture = HotkeyParser.Parse(binding.Hotkey);
+            var gesture = HotkeyParser.Parse(registration.Hotkey);
             if (!NativeMethods.RegisterHotKey(
                     Handle,
                     id,
@@ -45,7 +55,7 @@ internal sealed class GlobalHotkeyService : NativeWindow, IDisposable
                 continue;
             }
 
-            bindings.Add(id, binding);
+            bindings.Add(id, registration);
             id++;
         }
 

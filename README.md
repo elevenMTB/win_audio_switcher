@@ -12,6 +12,9 @@
 - 设置后读回验证，部分失败时尽力恢复切换前的设备；
 - 托盘通知、JSON 配置、本地日志；
 - 导出当前可用播放设备及其 ID；
+- 按 EXE 完整路径匹配应用，一键静音其全部音频会话，再按一次恢复各会话原来的音量和静音状态；
+- 应用静音覆盖所有活动播放设备，并支持从托盘导出会话及 EXE 路径；
+- 正常退出时默认恢复由本工具静音的应用；
 - 当前用户登录自启；
 - 单实例运行；
 - x64 和 ARM64 发布配置。
@@ -63,6 +66,14 @@ ARM64 使用 `-r win-arm64`。
 6. 保存后选择“重新加载配置”。
 7. 按配置的快捷键验证切换。
 
+配置应用静音前，可先启动目标程序并让它播放声音，然后右键托盘图标选择“导出活动音频会话”。应用会打开：
+
+```text
+%LOCALAPPDATA%\WinAudioSwitcher\audio-sessions.json
+```
+
+复制其中的 `executablePath`，可避免手工输入路径出错。
+
 也可以从命令行导出到指定路径：
 
 ```powershell
@@ -73,7 +84,7 @@ ARM64 使用 `-r win-arm64`。
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "startWithWindows": true,
   "showSuccessNotifications": true,
   "bindings": [
@@ -89,11 +100,24 @@ ARM64 使用 `-r win-arm64`。
         "name": "DELL Display Audio"
       }
     }
+  ],
+  "processBindings": [
+    {
+      "name": "VLC 静音/恢复",
+      "hotkey": "Ctrl+Alt+M",
+      "executablePath": "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+      "matchAllInstances": true,
+      "restoreOnExit": true
+    }
   ]
 }
 ```
 
 设备首先按 ID 精确匹配。如果 ID 因驱动重装而失效，应用会尝试按完整名称匹配；存在多个同名设备时不会猜测。
+
+`processBindings` 按规范化后的 EXE 完整路径精确匹配，不只按进程名匹配。第一次按快捷键时保存目标程序当前每个音频会话的音量和静音状态，然后静音；第二次按下时逐个恢复。`restoreOnExit` 为 `true` 时，正常退出工具也会尝试恢复。设备切换与应用静音之间不能配置重复快捷键。
+
+旧的 schema v1 配置仍可直接使用；新增 `processBindings` 时必须把 `schemaVersion` 改为 `2`。
 
 支持的快捷键：
 
@@ -124,6 +148,9 @@ ARM64 使用 `-r win-arm64`。
 - 测试睡眠和唤醒；
 - 测试快捷键被其他应用占用时的通知；
 - 测试登录自启和单实例。
+- 让同一程序同时向两个播放设备输出，确认全部会话被静音和恢复；
+- 静音前把不同会话设置成不同音量，恢复后确认各自回到原值；
+- 静音后从托盘正常退出，确认 `restoreOnExit` 生效。
 
 部分应用固定使用自己的音频设备，或者只在启动时读取系统默认设备。此时应把该应用的音频输出设置为“系统默认”，必要时重启应用。
 
@@ -134,3 +161,5 @@ ARM64 使用 `-r win-arm64`。
 该接口在 Windows 10/11 中被广泛使用，但 Windows 大版本更新后仍需回归测试。项目将它隔离在单独的基础设施适配器中；失败时不会尝试直接修改 MMDevices 注册表。
 
 完整技术方案见 [docs/windows-audio-hotkey-switcher-design.md](docs/windows-audio-hotkey-switcher-design.md)。
+
+应用静音完整设计见 [docs/process-audio-mute-hotkey-design.md](docs/process-audio-mute-hotkey-design.md)。当前首版使用内存快照：静音之后新创建的音频会话不会自动跟随静音；如果在恢复前从任务管理器强制结束本工具，快照会丢失。后续版本可按设计文档增加会话事件监听和崩溃恢复快照。

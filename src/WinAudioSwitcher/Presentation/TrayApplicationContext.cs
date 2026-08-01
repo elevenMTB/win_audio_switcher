@@ -13,7 +13,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly JsonConfigurationService configurationService;
     private readonly RegistryStartupService startupService;
     private readonly DeviceExportService deviceExportService;
+    private readonly AudioSessionExportService audioSessionExportService;
     private readonly AudioSwitchOrchestrator orchestrator;
+    private readonly ProcessMuteOrchestrator processMuteOrchestrator;
     private readonly AppLogger logger;
     private readonly AppPaths paths;
     private readonly NotifyIcon notifyIcon;
@@ -26,14 +28,18 @@ internal sealed class TrayApplicationContext : ApplicationContext
         JsonConfigurationService configurationService,
         RegistryStartupService startupService,
         DeviceExportService deviceExportService,
+        AudioSessionExportService audioSessionExportService,
         AudioSwitchOrchestrator orchestrator,
+        ProcessMuteOrchestrator processMuteOrchestrator,
         AppLogger logger,
         AppPaths paths)
     {
         this.configurationService = configurationService;
         this.startupService = startupService;
         this.deviceExportService = deviceExportService;
+        this.audioSessionExportService = audioSessionExportService;
         this.orchestrator = orchestrator;
+        this.processMuteOrchestrator = processMuteOrchestrator;
         this.logger = logger;
         this.paths = paths;
 
@@ -64,6 +70,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        try
+        {
+            processMuteOrchestrator.RestoreAllAsync().GetAwaiter().GetResult();
+        }
+        catch (Exception exception)
+        {
+            logger.Error("退出时恢复应用音量失败。", exception);
+        }
+
         Dispose();
         base.ExitThreadCore();
     }
@@ -104,6 +119,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
             null,
             (_, _) => ExportDevices());
         menu.Items.Add(
+            "导出活动音频会话",
+            null,
+            (_, _) => ExportAudioSessions());
+        menu.Items.Add(
+            "恢复全部应用音量",
+            null,
+            async (_, _) => await RestoreAllProcessVolumesAsync());
+        menu.Items.Add(
             "打开日志目录",
             null,
             (_, _) => OpenPath(paths.LogDirectory));
@@ -136,8 +159,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         try
         {
             var nextConfiguration = configurationService.Load();
-            var hotkeyErrors = hotkeyService.ReplaceBindings(
-                nextConfiguration.Bindings);
+            var hotkeyErrors = hotkeyService.ReplaceBindings(nextConfiguration);
 
             currentConfiguration = nextConfiguration;
             if (startupService.IsEnabled != nextConfiguration.StartWithWindows)
@@ -147,7 +169,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
             }
 
             logger.Information(
-                $"配置加载成功；绑定数量={nextConfiguration.Bindings.Count}；" +
+                $"配置加载成功；设备绑定={nextConfiguration.Bindings.Count}；" +
+                $"应用静音绑定={nextConfiguration.ProcessBindings.Count}；" +
                 $"快捷键错误数量={hotkeyErrors.Count}。");
 
             if (hotkeyErrors.Count > 0)
@@ -166,7 +189,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 ShowNotification(
                     ToolTipIcon.Info,
                     "配置已加载",
-                    $"已注册 {nextConfiguration.Bindings.Count} 个快捷键。");
+                    $"已注册 {nextConfiguration.Bindings.Count + nextConfiguration.ProcessBindings.Count} 个快捷键。");
             }
         }
         catch (Exception exception)
@@ -181,10 +204,18 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private async void HandleHotkeyPressed(
         object? sender,
-        HotkeyBinding binding)
+        HotkeyRegistration registration)
     {
         try
         {
+            if (registration.ProcessBinding is not null)
+            {
+                await HandleProcessMuteAsync(registration.ProcessBinding);
+                return;
+            }
+
+            var binding = registration.DeviceBinding
+                ?? throw new InvalidOperationException("快捷键没有关联操作。");
             var result = await orchestrator.SwitchAsync(binding);
             if (result.Succeeded)
             {
@@ -208,11 +239,25 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
         catch (Exception exception)
         {
-            logger.Error($"处理快捷键“{binding.Name}”失败。", exception);
+            logger.Error($"处理快捷键“{registration.Name}”失败。", exception);
             ShowNotification(
                 ToolTipIcon.Error,
-                binding.Name,
+                registration.Name,
                 $"切换失败：{exception.Message}");
+        }
+    }
+
+    private async Task HandleProcessMuteAsync(ProcessMuteBinding binding)
+    {
+        var result = await processMuteOrchestrator.ToggleAsync(binding);
+        if (!result.Succeeded || currentConfiguration.ShowSuccessNotifications)
+        {
+            ShowNotification(
+                result.Succeeded
+                    ? (result.IsMuted ? ToolTipIcon.Warning : ToolTipIcon.Info)
+                    : ToolTipIcon.Error,
+                binding.Name,
+                result.Message);
         }
     }
 
@@ -232,6 +277,37 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 ToolTipIcon.Error,
                 "导出失败",
                 exception.Message);
+        }
+    }
+
+    private void ExportAudioSessions()
+    {
+        try
+        {
+            var outputPath = audioSessionExportService.Export(
+                paths.AudioSessionExportPath);
+            logger.Information($"已导出音频会话列表：{outputPath}");
+            OpenPath(outputPath);
+        }
+        catch (Exception exception)
+        {
+            logger.Error("导出音频会话列表失败。", exception);
+            ShowNotification(ToolTipIcon.Error, "导出失败", exception.Message);
+        }
+    }
+
+    private async Task RestoreAllProcessVolumesAsync()
+    {
+        try
+        {
+            await processMuteOrchestrator.RestoreAllAsync(
+                respectRestoreOnExit: false);
+            ShowNotification(ToolTipIcon.Info, "应用音量", "已尝试恢复所有由本工具静音的应用会话。");
+        }
+        catch (Exception exception)
+        {
+            logger.Error("恢复全部应用音量失败。", exception);
+            ShowNotification(ToolTipIcon.Error, "恢复失败", exception.Message);
         }
     }
 

@@ -16,6 +16,11 @@ internal static class Program
         ("主备均不可用时确定性选择第一个", ResolveFirstAvailable),
         ("同名设备不做模糊猜测", RejectAmbiguousFriendlyName),
         ("拒绝重复快捷键", RejectDuplicateHotkeys),
+        ("设备与应用静音快捷键不可重复", RejectCrossTypeDuplicateHotkeys),
+        ("规范化 Windows 可执行文件路径", NormalizeExecutablePath),
+        ("拒绝重复应用路径", RejectDuplicateExecutablePaths),
+        ("版本 1 配置继续兼容", AcceptVersionOneConfiguration),
+        ("版本 1 不允许应用静音绑定", RejectProcessBindingInVersionOne),
     ];
 
     private static int Main()
@@ -123,6 +128,80 @@ internal static class Program
             StringComparison.Ordinal)));
     }
 
+    private static void RejectCrossTypeDuplicateHotkeys()
+    {
+        var configuration = new AppConfiguration
+        {
+            Bindings = [CreateBinding()],
+            ProcessBindings =
+            [
+                CreateProcessBinding() with { Hotkey = "control + f2" },
+            ],
+        };
+
+        var errors = ConfigurationValidator.Validate(configuration);
+        True(errors.Any(error => error.Contains("重复", StringComparison.Ordinal)));
+    }
+
+    private static void NormalizeExecutablePath()
+    {
+        Equal(
+            @"C:\PROGRAM FILES\TEST\PLAYER.EXE",
+            ExecutablePath.Normalize(@"c:/Program Files/Test/player.exe"));
+        True(ExecutablePath.IsValidConfiguredPath(@"C:\Apps\Player.exe"));
+        True(ExecutablePath.IsValidConfiguredPath(@"\\server\share\Player.exe"));
+        True(ExecutablePath.IsValidConfiguredPath(@"%LOCALAPPDATA%\Player\Player.exe"));
+        True(!ExecutablePath.IsValidConfiguredPath(@"Apps\Player.exe"));
+    }
+
+    private static void RejectDuplicateExecutablePaths()
+    {
+        var binding = CreateProcessBinding();
+        var configuration = new AppConfiguration
+        {
+            ProcessBindings =
+            [
+                binding,
+                binding with
+                {
+                    Name = "Second",
+                    Hotkey = "Ctrl+F4",
+                    ExecutablePath = @"c:/apps/player.exe",
+                },
+            ],
+        };
+
+        var errors = ConfigurationValidator.Validate(configuration);
+        True(errors.Any(error => error.Contains(
+            "executablePath 与其他",
+            StringComparison.Ordinal)));
+    }
+
+    private static void AcceptVersionOneConfiguration()
+    {
+        var configuration = new AppConfiguration
+        {
+            SchemaVersion = 1,
+            Bindings = [CreateBinding()],
+        };
+
+        Equal(0, ConfigurationValidator.Validate(configuration).Count);
+    }
+
+    private static void RejectProcessBindingInVersionOne()
+    {
+        var configuration = new AppConfiguration
+        {
+            SchemaVersion = 1,
+            ProcessBindings = [CreateProcessBinding()],
+        };
+
+        var errors = ConfigurationValidator.Validate(configuration);
+        True(errors.Any(error => error.Contains(
+            "schemaVersion",
+            StringComparison.Ordinal)));
+    }
+
     private static HotkeyBinding CreateBinding() =>
         new()
         {
@@ -138,6 +217,14 @@ internal static class Program
                 Id = "backup",
                 Name = "Headphones",
             },
+        };
+
+    private static ProcessMuteBinding CreateProcessBinding() =>
+        new()
+        {
+            Name = "Player mute",
+            Hotkey = "Ctrl+F3",
+            ExecutablePath = @"C:\Apps\Player.exe",
         };
 
     private static void True(bool condition)

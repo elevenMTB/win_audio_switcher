@@ -5,7 +5,7 @@ using ElevenMTB.WinAudioSwitcher.Models;
 
 namespace ElevenMTB.WinAudioSwitcher.Application;
 
-internal sealed class AudioSwitchOrchestrator : IDisposable
+internal sealed class AudioSwitchOrchestrator
 {
     private static readonly ERole[] Roles =
     [
@@ -18,25 +18,27 @@ internal sealed class AudioSwitchOrchestrator : IDisposable
     private readonly PolicyConfigEndpointSetter endpointSetter;
     private readonly EndpointResolver endpointResolver;
     private readonly AppLogger logger;
-    private readonly SemaphoreSlim switchLock = new(1, 1);
+    private readonly SemaphoreSlim audioOperationLock;
 
     public AudioSwitchOrchestrator(
         CoreAudioEndpointCatalog endpointCatalog,
         PolicyConfigEndpointSetter endpointSetter,
         EndpointResolver endpointResolver,
-        AppLogger logger)
+        AppLogger logger,
+        SemaphoreSlim audioOperationLock)
     {
         this.endpointCatalog = endpointCatalog;
         this.endpointSetter = endpointSetter;
         this.endpointResolver = endpointResolver;
         this.logger = logger;
+        this.audioOperationLock = audioOperationLock;
     }
 
     public async Task<SwitchResult> SwitchAsync(
         HotkeyBinding binding,
         CancellationToken cancellationToken = default)
     {
-        await switchLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await audioOperationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
@@ -46,11 +48,9 @@ internal sealed class AudioSwitchOrchestrator : IDisposable
         }
         finally
         {
-            switchLock.Release();
+            audioOperationLock.Release();
         }
     }
-
-    public void Dispose() => switchLock.Dispose();
 
     private SwitchResult SwitchCore(HotkeyBinding binding)
     {

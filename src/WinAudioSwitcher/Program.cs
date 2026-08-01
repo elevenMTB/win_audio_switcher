@@ -53,23 +53,37 @@ internal static class Program
                 $"架构={System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}。");
 
             var endpointCatalog = new CoreAudioEndpointCatalog();
-            using var orchestrator = new AudioSwitchOrchestrator(
+            using var audioOperationLock = new SemaphoreSlim(1, 1);
+            var orchestrator = new AudioSwitchOrchestrator(
                 endpointCatalog,
                 new PolicyConfigEndpointSetter(),
                 new EndpointResolver(),
+                logger,
+                audioOperationLock);
+
+            var sessionService = new CoreAudioSessionService(
+                new ProcessPathResolver(),
                 logger);
+            var processMuteOrchestrator = new ProcessMuteOrchestrator(
+                sessionService,
+                logger,
+                audioOperationLock);
 
             var configurationService = new JsonConfigurationService(
                 paths.ConfigurationPath);
             var startupService = new RegistryStartupService();
             var deviceExportService = new DeviceExportService(
                 endpointCatalog);
+            var audioSessionExportService = new AudioSessionExportService(
+                sessionService);
 
             using var context = new TrayApplicationContext(
                 configurationService,
                 startupService,
                 deviceExportService,
+                audioSessionExportService,
                 orchestrator,
+                processMuteOrchestrator,
                 logger,
                 paths);
 

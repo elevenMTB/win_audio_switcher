@@ -10,9 +10,14 @@ public static class ConfigurationValidator
         ArgumentNullException.ThrowIfNull(configuration);
 
         var errors = new List<string>();
-        if (configuration.SchemaVersion != 1)
+        if (configuration.SchemaVersion is not (1 or 2))
         {
-            errors.Add($"不支持配置版本 {configuration.SchemaVersion}，当前只支持版本 1。");
+            errors.Add($"不支持配置版本 {configuration.SchemaVersion}，当前支持版本 1 和 2。");
+        }
+
+        if (configuration.SchemaVersion == 1 && configuration.ProcessBindings.Count > 0)
+        {
+            errors.Add("processBindings 需要 schemaVersion 为 2。");
         }
 
         var registeredHotkeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -55,6 +60,46 @@ public static class ConfigurationValidator
                 AreSameReference(binding.PrimaryDevice, binding.BackupDevice))
             {
                 errors.Add($"{location} 的主设备和备用设备不能相同。");
+            }
+        }
+
+
+        var executablePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var index = 0; index < configuration.ProcessBindings.Count; index++)
+        {
+            var binding = configuration.ProcessBindings[index];
+            var location = $"processBindings[{index}]";
+
+            if (string.IsNullOrWhiteSpace(binding.Name))
+            {
+                errors.Add($"{location}.name 不能为空。");
+            }
+
+            try
+            {
+                var gesture = HotkeyParser.Parse(binding.Hotkey);
+                if (!registeredHotkeys.Add(gesture.DisplayName))
+                {
+                    errors.Add($"{location}.hotkey 与其他绑定重复：{gesture.DisplayName}。");
+                }
+            }
+            catch (FormatException exception)
+            {
+                errors.Add($"{location}.hotkey 无效：{exception.Message}");
+            }
+
+            if (!ExecutablePath.IsValidConfiguredPath(binding.ExecutablePath))
+            {
+                errors.Add($"{location}.executablePath 必须是完整的 Windows .exe 路径。");
+            }
+            else if (!executablePaths.Add(ExecutablePath.Normalize(binding.ExecutablePath)))
+            {
+                errors.Add($"{location}.executablePath 与其他应用静音绑定重复。");
+            }
+
+            if (!binding.MatchAllInstances)
+            {
+                errors.Add($"{location}.matchAllInstances 首版只支持 true。");
             }
         }
 
