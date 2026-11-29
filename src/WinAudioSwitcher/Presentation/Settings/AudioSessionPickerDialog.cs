@@ -97,6 +97,16 @@ internal sealed class AudioSessionPickerDialog : Form
         try
         {
             var sessions = await Task.Run(sessionService.EnumerateSessions);
+            if (IsDisposed)
+            {
+                foreach (var session in sessions)
+                {
+                    session.Dispose();
+                }
+
+                return;
+            }
+
             try
             {
                 var choices = sessions
@@ -152,7 +162,10 @@ internal sealed class AudioSessionPickerDialog : Form
         finally
         {
             loading = false;
-            okButton.Enabled = sessionList.SelectedItems.Count > 0;
+            if (!IsDisposed)
+            {
+                okButton.Enabled = sessionList.SelectedItems.Count > 0;
+            }
         }
     }
 
