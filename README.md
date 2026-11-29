@@ -4,6 +4,7 @@
 
 ## 当前功能
 
+- 图形化设置窗口：设备切换、应用静音、启动与通知、导出与恢复等设置；
 - `Ctrl+F2`、`Ctrl+F3` 等系统级快捷键；
 - 每个快捷键独立配置主设备和备用设备；
 - 主设备不可用时使用指定备用设备；
@@ -49,38 +50,35 @@ ARM64 使用 `-r win-arm64`。
 ## 首次使用
 
 1. 启动 `WinAudioSwitcher.exe`，系统托盘会出现应用图标。
-2. 右键图标，选择“导出可用设备列表”。
-3. 应用会打开：
+2. 双击托盘图标，或右键选择“设置...”。
+3. 在“设备切换”页新增绑定：填写名称、快捷键，并选择主设备和备用设备。
+4. 在“应用静音”页新增绑定：填写名称、快捷键，选择目标 EXE；也可以点“从会话选择...”直接从当前活动音频会话中取路径。
+5. 点“应用”保存并立即生效。
+6. 托盘菜单仍保留“重新加载配置”“导出可用设备列表”“导出活动音频会话”“恢复全部应用音量”等维护入口。
 
-   ```text
-   %LOCALAPPDATA%\WinAudioSwitcher\devices.json
-   ```
-
-4. 记录所需设备的 `id` 和 `friendlyName`。
-5. 双击托盘图标或选择“打开配置文件”，编辑：
-
-   ```text
-   %LOCALAPPDATA%\WinAudioSwitcher\config.json
-   ```
-
-6. 保存后选择“重新加载配置”。
-7. 按配置的快捷键验证切换。
-
-配置应用静音前，可先启动目标程序并让它播放声音，然后右键托盘图标选择“导出活动音频会话”。应用会打开：
+配置文件位于程序同目录：
 
 ```text
-%LOCALAPPDATA%\WinAudioSwitcher\audio-sessions.json
+<WinAudioSwitcher.exe 所在目录>\config.json
 ```
 
-复制其中的 `executablePath`，可避免手工输入路径出错。
+首次运行新版本时，如果程序目录没有 `config.json`，会自动把旧版本的
+`%LOCALAPPDATA%\WinAudioSwitcher\config.json` 复制过来。之后以程序目录下的
+`config.json` 为准。
 
-也可以从命令行导出到指定路径：
+因为配置写在 EXE 同目录，请把程序放在当前用户可写的目录（例如 Downloads、
+桌面或自定义工具目录），不要放在 `Program Files` 下。
+
+高级用户仍可直接编辑 `config.json`，保存后在设置窗口点“从磁盘重新加载”，
+或使用托盘菜单的“重新加载配置”。
+
+也可以从命令行导出设备列表：
 
 ```powershell
 .\WinAudioSwitcher.exe --export-devices .\devices.json
 ```
 
-## 配置示例
+设备首先按 ID 精确匹配。如果 ID 因驱动重装而失效，应用会尝试按完整名称匹配；存在多个同名设备时不会猜测。
 
 ```json
 {

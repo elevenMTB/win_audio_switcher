@@ -74,6 +74,14 @@ internal sealed class JsonConfigurationService
             ?? throw new InvalidOperationException("配置文件目录无效。");
 
         Directory.CreateDirectory(directory);
+        if (File.Exists(configurationPath))
+        {
+            File.Copy(
+                configurationPath,
+                configurationPath + ".bak",
+                overwrite: true);
+        }
+
         var temporaryPath = configurationPath + ".tmp";
         var json = JsonSerializer.Serialize(configuration, SerializerOptions);
         File.WriteAllText(

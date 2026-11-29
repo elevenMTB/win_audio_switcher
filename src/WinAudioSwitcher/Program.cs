@@ -47,6 +47,12 @@ internal static class Program
                 return 0;
             }
 
+            if (paths.MigrateLegacyConfiguration())
+            {
+                logger.Information(
+                    $"已将旧配置迁移到程序目录：{paths.ConfigurationPath}");
+            }
+
             logger.Information(
                 $"应用启动；版本={System.Windows.Forms.Application.ProductVersion}；" +
                 $"Windows={Environment.OSVersion.VersionString}；" +
@@ -80,6 +86,8 @@ internal static class Program
             using var context = new TrayApplicationContext(
                 configurationService,
                 startupService,
+                endpointCatalog,
+                sessionService,
                 deviceExportService,
                 audioSessionExportService,
                 orchestrator,

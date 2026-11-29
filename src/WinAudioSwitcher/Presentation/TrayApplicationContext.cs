@@ -1,17 +1,21 @@
 using System.Diagnostics;
 using ElevenMTB.WinAudioSwitcher.Application;
+using ElevenMTB.WinAudioSwitcher.Infrastructure.Audio;
 using ElevenMTB.WinAudioSwitcher.Infrastructure.Configuration;
 using ElevenMTB.WinAudioSwitcher.Infrastructure.Hotkeys;
 using ElevenMTB.WinAudioSwitcher.Infrastructure.Logging;
 using ElevenMTB.WinAudioSwitcher.Infrastructure.Startup;
 using ElevenMTB.WinAudioSwitcher.Models;
+using ElevenMTB.WinAudioSwitcher.Presentation.Settings;
 
 namespace ElevenMTB.WinAudioSwitcher.Presentation;
 
 internal sealed class TrayApplicationContext : ApplicationContext
 {
     private readonly JsonConfigurationService configurationService;
-    private readonly RegistryStartupService startupService;
+    private readonly ConfigurationController configurationController;
+    private readonly CoreAudioEndpointCatalog endpointCatalog;
+    private readonly CoreAudioSessionService sessionService;
     private readonly DeviceExportService deviceExportService;
     private readonly AudioSessionExportService audioSessionExportService;
     private readonly AudioSwitchOrchestrator orchestrator;
@@ -20,6 +24,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly AppPaths paths;
     private readonly NotifyIcon notifyIcon;
     private readonly GlobalHotkeyService hotkeyService;
+    private SettingsForm? settingsForm;
     private AppConfiguration currentConfiguration = new();
     private bool suppressStartupEvent;
     private bool disposed;
@@ -27,6 +32,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     public TrayApplicationContext(
         JsonConfigurationService configurationService,
         RegistryStartupService startupService,
+        CoreAudioEndpointCatalog endpointCatalog,
+        CoreAudioSessionService sessionService,
         DeviceExportService deviceExportService,
         AudioSessionExportService audioSessionExportService,
         AudioSwitchOrchestrator orchestrator,
@@ -35,7 +42,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         AppPaths paths)
     {
         this.configurationService = configurationService;
-        this.startupService = startupService;
+        this.endpointCatalog = endpointCatalog;
+        this.sessionService = sessionService;
         this.deviceExportService = deviceExportService;
         this.audioSessionExportService = audioSessionExportService;
         this.orchestrator = orchestrator;
@@ -46,6 +54,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
         hotkeyService = new GlobalHotkeyService();
         hotkeyService.HotkeyPressed += HandleHotkeyPressed;
 
+        configurationController = new ConfigurationController(
+            configurationService,
+            startupService,
+            hotkeyService,
+            logger);
+        configurationController.ConfigurationApplied +=
+            HandleConfigurationApplied;
+
         notifyIcon = new NotifyIcon
         {
             Icon = SystemIcons.Application,
@@ -54,17 +70,31 @@ internal sealed class TrayApplicationContext : ApplicationContext
         };
 
         notifyIcon.ContextMenuStrip = CreateMenu();
-        notifyIcon.DoubleClick += (_, _) => OpenConfiguration();
+        notifyIcon.DoubleClick += (_, _) => OpenSettings();
 
         var createdConfiguration = configurationService.EnsureExists();
-        ReloadConfiguration(showSuccess: false);
+        var initializeResult = configurationController.Initialize();
+        currentConfiguration = initializeResult.Configuration;
+        UpdateStartupMenuCheck(currentConfiguration.StartWithWindows);
+
+        if (!initializeResult.Succeeded)
+        {
+            var message = string.Join(
+                Environment.NewLine,
+                initializeResult.Errors);
+            logger.Warning(message);
+            ShowNotification(
+                ToolTipIcon.Warning,
+                "部分快捷键注册失败",
+                message);
+        }
 
         if (createdConfiguration)
         {
             ShowNotification(
                 ToolTipIcon.Info,
                 "首次运行",
-                "已创建配置文件。请先导出设备列表，再编辑配置并重新加载。");
+                "已创建配置文件。双击托盘图标或右键选择“设置...”即可开始配置。");
         }
     }
 
@@ -79,9 +109,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
             logger.Error("退出时恢复应用音量失败。", exception);
         }
 
+        settingsForm?.Dispose();
+        settingsForm = null;
         Dispose();
-        base.ExitThreadCore();
-    }
+        base.ExitThreadCore();    }
 
     protected override void Dispose(bool disposing)
     {
@@ -94,8 +125,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
         disposed = true;
         if (disposing)
         {
+            configurationController.ConfigurationApplied -=
+                HandleConfigurationApplied;
             hotkeyService.HotkeyPressed -= HandleHotkeyPressed;
             hotkeyService.Dispose();
+            settingsForm?.Dispose();
+            settingsForm = null;
             notifyIcon.Visible = false;
             notifyIcon.Dispose();
         }
@@ -106,6 +141,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private ContextMenuStrip CreateMenu()
     {
         var menu = new ContextMenuStrip();
+        menu.Items.Add(
+            "设置...",
+            null,
+            (_, _) => OpenSettings());
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(
             "重新加载配置",
             null,
@@ -134,7 +174,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         var startupItem = new ToolStripMenuItem("登录时自动启动")
         {
-            Checked = startupService.IsEnabled,
+            Checked = configurationController.IsStartupEnabled,
             CheckOnClick = true,
         };
         startupItem.CheckedChanged += (_, _) =>
@@ -158,38 +198,33 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         try
         {
-            var nextConfiguration = configurationService.Load();
-            var hotkeyErrors = hotkeyService.ReplaceBindings(nextConfiguration);
+            var result = configurationController.Reload();
+            currentConfiguration = result.Configuration;
+            UpdateStartupMenuCheck(currentConfiguration.StartWithWindows);
 
-            currentConfiguration = nextConfiguration;
-            if (startupService.IsEnabled != nextConfiguration.StartWithWindows)
+            if (!result.Succeeded)
             {
-                startupService.SetEnabled(nextConfiguration.StartWithWindows);
-                UpdateStartupMenuCheck(nextConfiguration.StartWithWindows);
-            }
-
-            logger.Information(
-                $"配置加载成功；设备绑定={nextConfiguration.Bindings.Count}；" +
-                $"应用静音绑定={nextConfiguration.ProcessBindings.Count}；" +
-                $"快捷键错误数量={hotkeyErrors.Count}。");
-
-            if (hotkeyErrors.Count > 0)
-            {
-                var message = string.Join(Environment.NewLine, hotkeyErrors);
+                var message = string.Join(
+                    Environment.NewLine,
+                    result.Errors);
                 logger.Warning(message);
                 ShowNotification(
                     ToolTipIcon.Warning,
-                    "部分快捷键注册失败",
+                    "配置重新加载失败",
                     message);
                 return;
             }
+
+            logger.Information(
+                $"配置加载成功；设备绑定={currentConfiguration.Bindings.Count}；" +
+                $"应用静音绑定={currentConfiguration.ProcessBindings.Count}。");
 
             if (showSuccess)
             {
                 ShowNotification(
                     ToolTipIcon.Info,
                     "配置已加载",
-                    $"已注册 {nextConfiguration.Bindings.Count + nextConfiguration.ProcessBindings.Count} 个快捷键。");
+                    $"已注册 {currentConfiguration.Bindings.Count + currentConfiguration.ProcessBindings.Count} 个快捷键。");
             }
         }
         catch (Exception exception)
@@ -311,12 +346,47 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
+    private void OpenSettings()
+    {
+        if (settingsForm is { IsDisposed: false })
+        {
+            if (settingsForm.WindowState == FormWindowState.Minimized)
+            {
+                settingsForm.WindowState = FormWindowState.Normal;
+            }
+
+            settingsForm.Show();
+            settingsForm.Activate();
+            settingsForm.BringToFront();
+            return;
+        }
+
+        settingsForm = new SettingsForm(
+            configurationController,
+            endpointCatalog,
+            sessionService,
+            deviceExportService,
+            audioSessionExportService,
+            processMuteOrchestrator,
+            paths,
+            logger);
+        settingsForm.FormClosed += (_, _) => settingsForm = null;
+        settingsForm.Show();
+        settingsForm.Activate();
+    }
+
+    private void HandleConfigurationApplied(object? sender, EventArgs eventArgs)
+    {
+        currentConfiguration = configurationController.CurrentConfiguration;
+        UpdateStartupMenuCheck(currentConfiguration.StartWithWindows);
+    }
+
     private void OpenConfiguration()
     {
         try
         {
             _ = configurationService.EnsureExists();
-            OpenPath(configurationService.ConfigurationPath);
+            OpenPath(configurationController.ConfigurationPath);
         }
         catch (Exception exception)
         {
@@ -334,26 +404,20 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         try
         {
-            startupService.SetEnabled(requestedValue);
-            currentConfiguration = currentConfiguration with
+            var result = configurationController.SetStartWithWindows(
+                requestedValue);
+            if (!result.Succeeded)
             {
-                StartWithWindows = requestedValue,
-            };
-            configurationService.Save(currentConfiguration);
+                throw new InvalidOperationException(
+                    string.Join(Environment.NewLine, result.Errors));
+            }
+
+            currentConfiguration = result.Configuration;
             logger.Information(
                 $"登录自启已{(requestedValue ? "开启" : "关闭")}。");
         }
         catch (Exception exception)
         {
-            try
-            {
-                startupService.SetEnabled(!requestedValue);
-            }
-            catch (Exception rollbackException)
-            {
-                logger.Error("恢复登录自启设置失败。", rollbackException);
-            }
-
             suppressStartupEvent = true;
             menuItem.Checked = !requestedValue;
             suppressStartupEvent = false;

@@ -21,6 +21,7 @@ internal static class Program
         ("拒绝重复应用路径", RejectDuplicateExecutablePaths),
         ("版本 1 配置继续兼容", AcceptVersionOneConfiguration),
         ("版本 1 不允许应用静音绑定", RejectProcessBindingInVersionOne),
+        ("配置草稿往返保留全部字段", DraftRoundTrip),
     ];
 
     private static int Main()
@@ -200,6 +201,34 @@ internal static class Program
         True(errors.Any(error => error.Contains(
             "schemaVersion",
             StringComparison.Ordinal)));
+    }
+
+    private static void DraftRoundTrip()
+    {
+        var configuration = new AppConfiguration
+        {
+            StartWithWindows = true,
+            ShowSuccessNotifications = false,
+            Bindings = [CreateBinding()],
+            ProcessBindings =
+            [
+                CreateProcessBinding() with { RestoreOnExit = false },
+            ],
+        };
+
+        var roundTrip = ConfigurationDraft
+            .FromConfiguration(configuration)
+            .ToConfiguration();
+
+        Equal(2, roundTrip.SchemaVersion);
+        Equal(true, roundTrip.StartWithWindows);
+        Equal(false, roundTrip.ShowSuccessNotifications);
+        Equal(1, roundTrip.Bindings.Count);
+        Equal("primary", roundTrip.Bindings[0].PrimaryDevice.Id);
+        Equal("backup", roundTrip.Bindings[0].BackupDevice.Id);
+        Equal(1, roundTrip.ProcessBindings.Count);
+        Equal(false, roundTrip.ProcessBindings[0].RestoreOnExit);
+        Equal(true, roundTrip.ProcessBindings[0].MatchAllInstances);
     }
 
     private static HotkeyBinding CreateBinding() =>
