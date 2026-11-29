@@ -102,14 +102,14 @@ internal sealed partial class SettingsForm
 
     private Control BuildDeviceTab()
     {
-        var split = new SplitContainer
+        var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            SplitterDistance = 300,
-            Panel1MinSize = 220,
-            Panel2MinSize = 380,
-            FixedPanel = FixedPanel.Panel1,
+            ColumnCount = 2,
+            RowCount = 1,
         };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         deviceBindingList.Dock = DockStyle.Fill;
         deviceBindingList.IntegralHeight = false;
@@ -132,26 +132,28 @@ internal sealed partial class SettingsForm
         deviceRefreshButton.MinimumSize = new Size(84, 28);
         deviceRefreshButton.Click += async (_, _) => await RefreshDevicesAsync();
 
-        split.Panel1.Controls.Add(
+        layout.Controls.Add(
             BuildListSection(
                 deviceBindingList,
                 deviceAddButton,
                 deviceDeleteButton,
-                deviceRefreshButton));
-        split.Panel2.Controls.Add(BuildDeviceDetail());
-        return split;
+                deviceRefreshButton),
+            0,
+            0);
+        layout.Controls.Add(BuildDeviceDetail(), 1, 0);
+        return layout;
     }
 
     private Control BuildProcessTab()
     {
-        var split = new SplitContainer
+        var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            SplitterDistance = 300,
-            Panel1MinSize = 220,
-            Panel2MinSize = 380,
-            FixedPanel = FixedPanel.Panel1,
+            ColumnCount = 2,
+            RowCount = 1,
         };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         processBindingList.Dock = DockStyle.Fill;
         processBindingList.IntegralHeight = false;
@@ -169,14 +171,16 @@ internal sealed partial class SettingsForm
         processDeleteButton.Enabled = false;
         processDeleteButton.Click += HandleDeleteProcessBinding;
 
-        split.Panel1.Controls.Add(
+        layout.Controls.Add(
             BuildListSection(
                 processBindingList,
                 processAddButton,
                 processDeleteButton,
-                null));
-        split.Panel2.Controls.Add(BuildProcessDetail());
-        return split;
+                null),
+            0,
+            0);
+        layout.Controls.Add(BuildProcessDetail(), 1, 0);
+        return layout;
     }
 
     private static Control BuildListSection(
@@ -529,7 +533,8 @@ internal sealed partial class SettingsForm
             WrapContents = false,
         };
 
-        versionLabel.Text = $"版本 {Application.ProductVersion}";
+        versionLabel.Text =
+            $"版本 {System.Windows.Forms.Application.ProductVersion}";
         versionLabel.AutoSize = true;
         logPathLabel.Text = $"日志：{paths.LogDirectory}";
         logPathLabel.AutoSize = false;

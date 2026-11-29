@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using ElevenMTB.WinAudioSwitcher.Hotkeys;
 using ElevenMTB.WinAudioSwitcher.Models;
 
@@ -48,6 +49,8 @@ internal sealed class HotkeyEditorControl : UserControl
 
     public event EventHandler? ValueChanged;
 
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public string Hotkey
     {
         get => BuildHotkey();

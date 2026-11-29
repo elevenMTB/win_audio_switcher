@@ -61,7 +61,6 @@ internal sealed class DeviceReferenceDialog : Form
         var okButton = new Button
         {
             Text = "确定",
-            DialogResult = DialogResult.OK,
             AutoSize = true,
             MinimumSize = new Size(80, 28),
         };
