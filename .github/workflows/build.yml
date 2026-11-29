@@ -25,6 +25,9 @@ jobs:
       - name: Core tests
         run: dotnet run --project .\tests\WinAudioSwitcher.Core.Tests -c Release --no-build
 
+      - name: UI smoke test
+        run: dotnet run --project .\tests\WinAudioSwitcher.Ui.Tests -c Release --no-build
+
       - name: Publish x64
         run: >
           dotnet publish .\src\WinAudioSwitcher\WinAudioSwitcher.csproj

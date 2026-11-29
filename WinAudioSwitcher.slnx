@@ -5,5 +5,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/WinAudioSwitcher.Core.Tests/WinAudioSwitcher.Core.Tests.csproj" />
+    <Project Path="tests/WinAudioSwitcher.Ui.Tests/WinAudioSwitcher.Ui.Tests.csproj" />
   </Folder>
 </Solution>
