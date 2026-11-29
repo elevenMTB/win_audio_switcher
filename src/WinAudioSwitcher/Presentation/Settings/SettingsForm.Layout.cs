@@ -110,6 +110,7 @@ internal sealed partial class SettingsForm
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         deviceBindingList.Dock = DockStyle.Fill;
         deviceBindingList.IntegralHeight = false;
@@ -154,6 +155,7 @@ internal sealed partial class SettingsForm
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         processBindingList.Dock = DockStyle.Fill;
         processBindingList.IntegralHeight = false;
@@ -317,6 +319,7 @@ internal sealed partial class SettingsForm
         pathLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         pathLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         pathLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        pathLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         pathLayout.Controls.Add(processPathTextBox, 0, 0);
         pathLayout.Controls.Add(processBrowseButton, 1, 0);
         pathLayout.Controls.Add(processSessionsButton, 2, 0);
@@ -560,6 +563,7 @@ internal sealed partial class SettingsForm
         };
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        table.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         statusLabel.Text = "已加载当前配置。";
         statusLabel.Dock = DockStyle.Fill;
